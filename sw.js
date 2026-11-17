@@ -1,4 +1,4 @@
-const CACHE = "futurechat-v1.0.0";
+const CACHE = "futurechat-v1.0.1";
 const ASSETS = ["./", "./index.html", "./manifest.webmanifest", "./icon.svg", "./icon-192.png", "./icon-512.png"];
 self.addEventListener("install", (e) => {
   self.skipWaiting();
