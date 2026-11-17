@@ -100,6 +100,33 @@
     place-items:center;font-size:19px;flex:0 0 auto}
   .send:disabled{opacity:.45}
 
+
+  /* ---------- call overlay ---------- */
+  #callOv{position:fixed;inset:0;z-index:80;display:none;flex-direction:column;align-items:center;
+    justify-content:space-between;padding:34px 20px calc(26px + env(safe-area-inset-bottom));
+    background:radial-gradient(120% 80% at 50% 0%,#1d3b57 0%,#0b111a 60%)}
+  #callOv.on{display:flex}
+  #callOv #remote{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000;display:none;z-index:0}
+  #callOv.video #remote{display:block}
+  #callOv.video .bigav{display:none}
+  #callOv #localVid{position:absolute;left:14px;bottom:118px;width:100px;height:134px;border-radius:14px;
+    object-fit:cover;background:#000;z-index:3;display:none;border:1px solid #ffffff30}
+  #callOv.video #localVid{display:block}
+  #callOv .layer{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;gap:12px;
+    margin-top:auto;margin-bottom:auto;text-align:center}
+  #callOv .bigav{width:112px;height:112px;border-radius:50%;background:linear-gradient(145deg,#5eb5f7,#2b5278);
+    display:grid;place-items:center;font-size:44px;color:#08131d;font-weight:800;
+    box-shadow:0 0 0 0 #5eb5f755;animation:pulse 2s infinite}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 #5eb5f755}70%{box-shadow:0 0 0 22px #5eb5f700}100%{box-shadow:0 0 0 0 #5eb5f700}}
+  #callOv .cname{font-size:21px;font-weight:700}
+  #callOv .cstatus{font-size:14px;color:#a8c0d4}
+  .callbar{position:relative;z-index:4;display:flex;gap:20px;align-items:center;justify-content:center}
+  .cbtn{width:64px;height:64px;border-radius:50%;display:grid;place-items:center;font-size:25px;
+    background:#26313f;color:#fff;border:0}
+  .cbtn.small{width:52px;height:52px;font-size:20px}
+  .cbtn.end{background:#e05555}
+  .cbtn.acc{background:#2ecc71;color:#06210f}
+
   /* ---------- modal / toast ---------- */
   #modal{position:fixed;inset:0;background:#000a;display:none;place-items:center;padding:22px;z-index:40}
   #modal.on{display:grid}
@@ -119,7 +146,7 @@
 <section id="auth" class="screen">
   <div class="logo">💬</div>
   <h1>Future Chat</h1>
-  <div class="sub">دردشة خاصة بالايميل والرمز السري</div>
+  <div class="sub">دردشة ومكالمات صوتية وفيديو بالايميل والرمز السري</div>
 
   <div class="card">
     <div class="tabs">
@@ -143,7 +170,7 @@
     <button id="btnGo" class="primary">دخول</button>
     <div id="authMsg" class="msg"></div>
   </div>
-  <div class="ver">Future Chat v1.0.1</div>
+  <div class="ver">Future Chat v1.1.0</div>
 </section>
 
 <!-- ===================== CHAT LIST ===================== -->
@@ -159,7 +186,7 @@
   </div>
   <div class="searchwrap"><input id="search" placeholder="بحث بالاسم"></div>
   <div id="threads"></div>
-  <div class="ver" style="text-align:center;padding:0 0 10px">Future Chat v1.0.1</div>
+  <div class="ver" style="text-align:center;padding:0 0 10px">Future Chat v1.1.0</div>
 </section>
 
 <!-- ===================== CHAT ===================== -->
@@ -170,6 +197,10 @@
     <div class="who">
       <b id="peerName">—</b>
       <span id="peerMail" dir="ltr" style="text-align:right">—</span>
+    </div>
+    <div style="display:flex;gap:0">
+      <button class="iconbtn" id="btnCall" title="مكالمة صوتية">📞</button>
+      <button class="iconbtn" id="btnVideo" title="مكالمة فيديو">🎥</button>
     </div>
   </div>
   <div id="msgs"></div>
@@ -195,13 +226,25 @@
   </div>
 </div>
 
+
+<div id="callOv">
+  <video id="remote" autoplay playsinline></video>
+  <video id="localVid" autoplay playsinline muted></video>
+  <div class="layer">
+    <div class="bigav" id="callAv">؟</div>
+    <div class="cname" id="callName">—</div>
+    <div class="cstatus" id="callStatus">—</div>
+  </div>
+  <div class="callbar" id="callBar"></div>
+</div>
+
 <div id="toast"></div>
 
 <script>
 (function(){
   "use strict";
   const API = "https://base44.app/api/apps/6ab9e2f7044ccb3aaa3aace6/functions/futureChat";
-  const VERSION = "1.0.1";
+  const VERSION = "1.1.0";
 
   const $ = (id) => document.getElementById(id);
   const state = { token:null, user:null, threads:[], peer:null, messages:[], since:null, timers:[] };
@@ -296,12 +339,15 @@
     showScreen("list");
     refreshThreads();
     startPolling();
+    startSignals();
   }
 
   function logout(){
     state.token=null; state.user=null; state.threads=[]; state.messages=[]; state.peer=null;
     localStorage.removeItem("fc_token"); localStorage.removeItem("fc_user");
     state.timers.forEach(clearInterval); state.timers=[];
+    clearInterval(C.sigT); C.sigT = null;
+    if(C.on) closeCall(false);
     showScreen("auth");
   }
   $("btnOut").onclick = logout;
@@ -441,12 +487,12 @@
   /* ---------------- polling ---------------- */
   function startPolling(){
     state.timers.forEach(clearInterval); state.timers=[];
-    state.timers.push(setInterval(pollOnce, 2500));
+    state.timers.push(setInterval(pollOnce, 3000));
     state.timers.push(setInterval(()=>{ if(!state.peer) refreshThreads(); }, 12000));
   }
 
   async function pollOnce(){
-    if(!state.token) return;
+    if(!state.token || C.on) return;
     if(document.hidden && !state.peer) return;
     const j = await api({action:"poll", token:state.token, since:state.since||""});
     if(j.error==="bad_token"){ logout(); return; }
@@ -479,6 +525,239 @@
       refreshThreads();
     }
   }
+
+
+  /* ---------------- calls (WebRTC) ---------------- */
+  const ICE = {
+    iceServers: [
+      { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] },
+      { urls: ["turn:openrelay.metered.ca:80", "turn:openrelay.metered.ca:443", "turn:openrelay.metered.ca:443?transport=tcp"],
+        username: "openrelayproject", credential: "openrelayproject" }
+    ]
+  };
+
+  const C = { on:false, role:null, type:"audio", pc:null, stream:null, peer:null, offer:null,
+              started:0, timer:null, muted:false, sigT:null };
+
+  const BAR_RING = '<button class="cbtn acc" id="cbAcc">📞</button><button class="cbtn end" id="cbDec">✕</button>';
+  const BAR_CALLING = '<button class="cbtn end" id="cbEnd">✕</button>';
+  const BAR_AUDIO = '<button class="cbtn small" id="cbMute">🎙️</button><button class="cbtn end" id="cbEnd">✕</button>';
+  const BAR_VIDEO = '<button class="cbtn small" id="cbMute">🎙️</button><button class="cbtn small" id="cbCam">🎥</button><button class="cbtn end" id="cbEnd">✕</button>';
+
+  function callStatus(txt){ $("callStatus").textContent = txt; }
+
+  function callBar(html){
+    $("callBar").innerHTML = html;
+    const bind = (id, fn) => { const el = $(id); if(el) el.onclick = fn; };
+    bind("cbAcc", acceptCall);
+    bind("cbDec", () => { sendSignal("reject", null, C.peer && C.peer.email); closeCall(false); });
+    bind("cbEnd", () => { sendSignal("bye", null, C.peer && C.peer.email); closeCall(false); });
+    bind("cbMute", toggleMute);
+    bind("cbCam", toggleCam);
+  }
+
+  function uiCall(peer, type){
+    C.peer = { email: peer.email, name: peer.name || peer.email };
+    C.type = type;
+    $("callName").textContent = C.peer.name;
+    $("callAv").textContent = initials(C.peer.name);
+    $("remote").srcObject = null;
+    $("callOv").classList.toggle("video", type === "video");
+    $("callOv").classList.add("on");
+  }
+
+  function hideCallUI(){
+    $("callOv").classList.remove("on");
+    $("callOv").classList.remove("video");
+  }
+
+  function startTimer(){
+    C.started = Date.now();
+    clearInterval(C.timer);
+    const tick = () => {
+      const sec = Math.floor((Date.now() - C.started) / 1000);
+      const mm = String(Math.floor(sec/60)).padStart(2,"0");
+      const ss = String(sec%60).padStart(2,"0");
+      callStatus((C.type === "video" ? "مكالمة فيديو · " : "مكالمة صوتية · ") + mm + ":" + ss);
+    };
+    tick();
+    C.timer = setInterval(tick, 1000);
+  }
+
+  async function getMedia(){
+    if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error("unsupported");
+    const video = C.type === "video" ? { facingMode: "user", width:{ideal:1280}, height:{ideal:720} } : false;
+    return await navigator.mediaDevices.getUserMedia({ audio: true, video });
+  }
+
+  function newPC(){
+    const pc = new RTCPeerConnection(ICE);
+    pc.oniceconnectionstatechange = () => {
+      if(pc.iceConnectionState === "failed"){
+        callStatus("تعذر الاتصال بالشبكة");
+        setTimeout(()=>{ if(C.on) closeCall(true); }, 1500);
+      }
+    };
+    pc.onconnectionstatechange = () => {
+      if(pc.connectionState === "connected" && !C.started) startTimer();
+      if(pc.connectionState === "closed") return;
+    };
+    pc.ontrack = (e) => { const v = $("remote"); if(v.srcObject !== e.streams[0]) v.srcObject = e.streams[0]; };
+    C.pc = pc;
+    return pc;
+  }
+
+  async function waitIce(pc){
+    if(pc.iceGatheringState === "complete") return;
+    await new Promise((res) => {
+      const t = setTimeout(res, 3000);
+      pc.addEventListener("icegatheringstatechange", () => {
+        if(pc.iceGatheringState === "complete"){ clearTimeout(t); res(); }
+      });
+    });
+  }
+
+  async function sendSignal(kind, payload, toEmail){
+    const to = toEmail || (C.peer && C.peer.email) || (state.peer && state.peer.email);
+    if(!to || !state.token) return;
+    return await api({ action:"signal", token: state.token, to, kind, payload: payload ? JSON.stringify(payload) : "" });
+  }
+
+  async function startCall(type){
+    if(C.on || !state.peer) return;
+    C.on = true; C.role = "caller"; C.type = type; C.started = 0; C.muted = false;
+    uiCall({ email: state.peer.email, name: state.peer.name }, type);
+    callStatus("جارٍ الاتصال…");
+    callBar(BAR_CALLING);
+
+    try{ C.stream = await getMedia(); }
+    catch(err){
+      callStatus("ما وصلت صلاحية المايك/الكاميرا");
+      setTimeout(()=>closeCall(false), 1800);
+      return;
+    }
+    $("localVid").srcObject = C.stream;
+
+    const pc = newPC();
+    C.stream.getTracks().forEach(t => pc.addTrack(t, C.stream));
+    try{
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      await waitIce(pc);
+      await sendSignal("offer", { sdp: pc.localDescription.sdp, call_type: type, name: state.user.name });
+      pollSignals();
+    }catch(err){
+      callStatus("فشل بدء المكالمة");
+      setTimeout(()=>closeCall(true), 1500);
+    }
+  }
+
+  function ringIncoming(p){
+    C.on = true; C.role = "callee"; C.type = p.call_type || "audio"; C.started = 0;
+    C.offer = { sdp: p.sdp };
+    const t = state.threads.find(x => x.email === p.from);
+    uiCall({ email: p.from, name: (t && t.name) || p.name || String(p.from).split("@")[0] }, C.type);
+    callStatus(C.type === "video" ? "مكالمة فيديو واردة…" : "مكالمة صوتية واردة…");
+    callBar(BAR_RING);
+    try{ if(navigator.vibrate) navigator.vibrate([300,200,300,200,300]); }catch(_){}
+    notify("مكالمة واردة", (C.peer.name || "") + " يتصل بك");
+  }
+
+  async function acceptCall(){
+    if(!C.offer) return;
+    callStatus("جارٍ الربط…");
+    callBar(BAR_CALLING);
+    try{ C.stream = await getMedia(); }
+    catch(err){
+      callStatus("ما وصلت صلاحية المايك/الكاميرا");
+      sendSignal("reject", null, C.peer.email);
+      setTimeout(()=>closeCall(false), 1800);
+      return;
+    }
+    $("localVid").srcObject = C.stream;
+    const pc = newPC();
+    C.stream.getTracks().forEach(t => pc.addTrack(t, C.stream));
+    try{
+      await pc.setRemoteDescription({ type:"offer", sdp: C.offer.sdp });
+      const ans = await pc.createAnswer();
+      await pc.setLocalDescription(ans);
+      await waitIce(pc);
+      await sendSignal("answer", { sdp: pc.localDescription.sdp }, C.peer.email);
+      callBar(C.type === "video" ? BAR_VIDEO : BAR_AUDIO);
+      startTimer();
+    }catch(err){
+      callStatus("فشل الربط");
+      setTimeout(()=>closeCall(true), 1500);
+    }
+  }
+
+  function closeCall(notifyPeer){
+    if(notifyPeer && C.peer) sendSignal("bye", null, C.peer.email);
+    try{ if(C.pc) C.pc.close(); }catch(_){}
+    try{ if(C.stream) C.stream.getTracks().forEach(t => t.stop()); }catch(_){}
+    try{ $("remote").srcObject = null; $("localVid").srcObject = null; }catch(_){}
+    clearInterval(C.timer); C.timer = null;
+    C.on = false; C.role = null; C.pc = null; C.stream = null; C.offer = null; C.started = 0; C.muted = false;
+    hideCallUI();
+    pollSignals();
+  }
+
+  function toggleMute(){
+    if(!C.stream) return;
+    C.muted = !C.muted;
+    C.stream.getAudioTracks().forEach(t => t.enabled = !C.muted);
+    const b = $("cbMute"); if(b) b.style.opacity = C.muted ? ".45" : "1";
+  }
+
+  function toggleCam(){
+    if(!C.stream) return;
+    const tracks = C.stream.getVideoTracks();
+    if(!tracks.length) return;
+    const on = !tracks[0].enabled;
+    tracks.forEach(t => t.enabled = on);
+    const b = $("cbCam"); if(b) b.style.opacity = on ? "1" : ".45";
+  }
+
+  function handleSignal(s){
+    let p = {};
+    try { p = s.payload ? JSON.parse(s.payload) : {}; } catch(_) { p = {}; }
+
+    if(s.kind === "offer"){
+      if(C.on){ sendSignal("reject", null, s.from); return; }
+      ringIncoming({ from: s.from, sdp: p.sdp, call_type: p.call_type, name: p.name });
+      return;
+    }
+    if(s.kind === "answer"){
+      if(C.on && C.role === "caller" && C.pc && p.sdp){
+        C.pc.setRemoteDescription({ type:"answer", sdp: p.sdp }).catch(()=>{});
+        callBar(C.type === "video" ? BAR_VIDEO : BAR_AUDIO);
+      }
+      return;
+    }
+    if(s.kind === "reject"){
+      if(C.on && C.role === "caller"){ toast("الطرف رفض المكالمة"); closeCall(false); }
+      return;
+    }
+    if(s.kind === "bye"){
+      if(C.on){ toast("انتهت المكالمة"); closeCall(false); }
+      return;
+    }
+  }
+
+  async function pollSignals(){
+    if(!state.token) return;
+    const j = await api({ action:"signals", token: state.token });
+    if(!j.ok) return;
+    for(const sg of (j.signals || [])) handleSignal(sg);
+  }
+
+  function startSignals(){
+    clearInterval(C.sigT);
+    C.sigT = setInterval(pollSignals, 1500);
+  }
+
+  $("btnCall").onclick = () => startCall("audio");
+  $("btnVideo").onclick = () => startCall("video");
 
   /* ---------------- start ---------------- */
   (async function init(){
