@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>رسالة مقفلة 🔒</title>
+<style>
+  * { box-sizing: border-box; font-family: system-ui, -apple-system, "Segoe UI", Tahoma, Arial, sans-serif; }
+  body { margin:0; min-height:100vh; background:linear-gradient(160deg,#0f172a,#1e293b); color:#f1f5f9; display:flex; align-items:center; justify-content:center; padding:16px; }
+  .card { width:100%; max-width:480px; background:#1e293b; border:1px solid #334155; border-radius:20px; padding:24px; box-shadow:0 20px 50px rgba(0,0,0,.45); }
+  h1 { margin:0 0 6px; font-size:24px; text-align:center; }
+  .sub { text-align:center; color:#94a3b8; font-size:14px; margin-bottom:20px; line-height:1.7; }
+  label { display:block; font-size:14px; color:#cbd5e1; margin:14px 0 6px; }
+  textarea, input { width:100%; background:#0f172a; border:1px solid #334155; border-radius:12px; color:#f8fafc; padding:12px; font-size:16px; outline:none; }
+  textarea { min-height:130px; resize:vertical; line-height:1.7; }
+  textarea:focus, input:focus { border-color:#f59e0b; }
+  button { width:100%; margin-top:18px; padding:14px; border:0; border-radius:12px; background:#f59e0b; color:#111827; font-size:17px; font-weight:700; cursor:pointer; }
+  button:active { transform:scale(.99); }
+  button.secondary { background:#334155; color:#f1f5f9; }
+  .result { display:none; margin-top:18px; background:#0f172a; border:1px dashed #f59e0b; border-radius:12px; padding:14px; }
+  .result .msg { white-space:pre-wrap; word-break:break-word; line-height:1.8; font-size:16px; }
+  .linkbox { direction:ltr; text-align:left; word-break:break-all; font-size:12px; color:#93c5fd; background:#020617; border-radius:8px; padding:10px; margin-top:10px; }
+  .error { display:none; margin-top:14px; background:#450a0a; border:1px solid #b91c1c; color:#fecaca; border-radius:12px; padding:12px; text-align:center; font-size:15px; }
+  .ok { display:none; margin-top:14px; background:#052e16; border:1px solid #16a34a; color:#bbf7d0; border-radius:12px; padding:12px; text-align:center; font-size:15px; }
+  .hidden { display:none !important; }
+  .foot { text-align:center; color:#64748b; font-size:12px; margin-top:18px; line-height:1.7; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>🔒 رسالة مقفلة</h1>
+
+  <!-- وضع الإنشاء -->
+  <div id="createMode">
+    <div class="sub">اكتب رسالتك وحط لها رمز سري، وراح يطلع لك رابط مقفل تگدر تلصقه بأي برنامج: واتساب، تيليغرام، أي مكان. الرسالة ما تنفتح إلا بالرمز.</div>
+    <label>رسالتك</label>
+    <textarea id="plain" placeholder="اكتب الرسالة هنا..."></textarea>
+    <label>الرمز السري (أرقام أو حروف)</label>
+    <input id="code1" type="text" inputmode="text" autocomplete="off" placeholder="مثال: 1234">
+    <button id="lockBtn">🔒 اقفل الرسالة وسوّي الرابط</button>
+    <div class="error" id="createError"></div>
+    <div class="result" id="createResult">
+      <div style="font-weight:700;margin-bottom:6px;">✅ صار الرابط المقفل جاهز</div>
+      <div style="color:#94a3b8;font-size:14px;line-height:1.7;">انسخه والصقه بأي برنامج، وابعث الرمز للشخص بطريقة ثانية حتى يفتحها.</div>
+      <div class="linkbox" id="linkOut"></div>
+      <button class="secondary" id="copyBtn">📋 انسخ الرابط</button>
+      <button class="secondary" id="copyTextBtn">📋 انسخ نص جاهز للإرسال</button>
+    </div>
+    <div class="ok" id="copyOk">اننسخ ✅ الصقه وين ما تريد</div>
+  </div>
+
+  <!-- وضع الفتح -->
+  <div id="openMode" class="hidden">
+    <div class="sub">وصلتك رسالة مقفلة 🔒<br>دخّل الرمز السري حتى تنفتح.</div>
+    <label>الرمز السري</label>
+    <input id="code2" type="text" inputmode="text" autocomplete="off" placeholder="دخّل الرمز هنا">
+    <button id="unlockBtn">🔓 افتح الرسالة</button>
+    <div class="error" id="openError">الرمز غلط ❌ جرّب مرة ثانية</div>
+    <div class="result" id="openResult">
+      <div style="font-weight:700;margin-bottom:8px;">💌 الرسالة:</div>
+      <div class="msg" id="msgOut"></div>
+    </div>
+    <button class="secondary" id="newBtn">✉️ سوّي رسالة مقفلة جديدة</button>
+  </div>
+
+  <div class="foot">الرسالة مشفرة داخل الرابط نفسه، وما تنحفظ بأي سيرفر.<br>بدون الرمز الصحيح ما تنفتح أبداً.</div>
+</div>
+
+<script>
+const enc = new TextEncoder(), dec = new TextDecoder();
+function b64url(buf){ return btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); }
+function unb64url(s){ s=s.replace(/-/g,'+').replace(/_/g,'/'); while(s.length%4) s+='='; return Uint8Array.from(atob(s), c=>c.charCodeAt(0)); }
+async function deriveKey(code, salt){
+  const base = await crypto.subtle.importKey('raw', enc.encode(code), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey(
+    { name:'PBKDF2', salt, iterations:150000, hash:'SHA-256' },
+    base, { name:'AES-GCM', length:256 }, false, ['encrypt','decrypt']);
+}
+async function lockMessage(text, code){
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = await deriveKey(code, salt);
+  const cipher = await crypto.subtle.encrypt({ name:'AES-GCM', iv }, key, enc.encode(text));
+  return b64url(salt) + '.' + b64url(iv) + '.' + b64url(cipher);
+}
+async function unlockMessage(data, code){
+  const [s, i, c] = data.split('.');
+  const key = await deriveKey(code, unb64url(s));
+  const plain = await crypto.subtle.decrypt({ name:'AES-GCM', iv:unb64url(i) }, key, unb64url(c));
+  return dec.decode(plain);
+}
+
+const hashData = location.hash.startsWith('#d=') ? decodeURIComponent(location.hash.slice(3)) : null;
+let madeLink = '';
+
+if (hashData) {
+  document.getElementById('createMode').classList.add('hidden');
+  document.getElementById('openMode').classList.remove('hidden');
+}
+
+document.getElementById('lockBtn').onclick = async () => {
+  const text = document.getElementById('plain').value.trim();
+  const code = document.getElementById('code1').value.trim();
+  const err = document.getElementById('createError');
+  err.style.display = 'none';
+  if (!text) { err.textContent = 'اكتب الرسالة أولاً ✍️'; err.style.display='block'; return; }
+  if (code.length < 3) { err.textContent = 'الرمز لازم 3 أرقام أو حروف على الأقل 🔑'; err.style.display='block'; return; }
+  const data = await lockMessage(text, code);
+  madeLink = location.origin + location.pathname + '#d=' + encodeURIComponent(data);
+  document.getElementById('linkOut').textContent = madeLink;
+  document.getElementById('createResult').style.display = 'block';
+};
+
+async function copyText(t){
+  try { await navigator.clipboard.writeText(t); }
+  catch(e){
+    const ta = document.createElement('textarea');
+    ta.value = t; document.body.appendChild(ta); ta.select();
+    document.execCommand('copy'); ta.remove();
+  }
+  const ok = document.getElementById('copyOk');
+  ok.style.display = 'block';
+  setTimeout(()=> ok.style.display='none', 2500);
+}
+document.getElementById('copyBtn').onclick = () => copyText(madeLink);
+document.getElementById('copyTextBtn').onclick = () =>
+  copyText('🔒 وصلتك رسالة مقفلة، افتح الرابط ودخّل الرمز السري:\n' + madeLink);
+
+document.getElementById('unlockBtn').onclick = async () => {
+  const code = document.getElementById('code2').value.trim();
+  const err = document.getElementById('openError');
+  err.style.display = 'none';
+  try {
+    const text = await unlockMessage(hashData, code);
+    document.getElementById('msgOut').textContent = text;
+    document.getElementById('openResult').style.display = 'block';
+  } catch(e) {
+    err.style.display = 'block';
+    document.getElementById('openResult').style.display = 'none';
+  }
+};
+document.getElementById('code2').addEventListener('keydown', e => {
+  if (e.key === 'Enter') document.getElementById('unlockBtn').click();
+});
+document.getElementById('newBtn').onclick = () => { location.hash=''; location.reload(); };
+</script>
+</body>
+</html>
