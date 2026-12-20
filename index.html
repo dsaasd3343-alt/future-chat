@@ -112,9 +112,10 @@
   .lockbub .lockhint{font-size:12px;opacity:.75;margin-top:2px}
   .field textarea{width:100%;padding:13px 14px;border-radius:13px;background:var(--bg);border:1px solid var(--line);color:var(--text);font-size:15px;outline:none;min-height:100px;resize:vertical;line-height:1.6}
   .field textarea:focus{border-color:var(--accent)}
-  #lockModal,#unlockModal{position:fixed;inset:0;background:#000a;display:none;place-items:center;padding:22px;z-index:45}
-  #lockModal.on,#unlockModal.on{display:grid}
-  #lockModal .card,#unlockModal .card{margin:0}
+  #lockModal,#unlockModal,#codeHelpModal{position:fixed;inset:0;background:#000a;display:none;place-items:center;padding:22px;z-index:45}
+  #lockModal.on,#unlockModal.on,#codeHelpModal.on{display:grid}
+  #lockModal .card,#unlockModal .card,#codeHelpModal .card{margin:0}
+  .helpbtn{background:none;color:var(--accent);font-size:13px;padding:2px 4px;text-decoration:underline}
 
 
   /* ---------- call overlay ---------- */
@@ -181,6 +182,7 @@
     <div class="field">
       <label>الرمز السري</label>
       <input id="inCode" type="password" placeholder="4 أحرف أو أكثر" autocomplete="current-password" dir="ltr">
+      <button id="btnCodeHelp" class="helpbtn" type="button">❓ شنو هو الكود السري؟</button>
     </div>
 
     <button id="btnGo" class="primary">دخول</button>
@@ -190,7 +192,7 @@
     <a href="dl/FutureChat.apk">⬇ نسخة الأندرويد (APK)</a>
     <a href="https://github.com/dsaasd3343-alt/future-chat/releases/download/v1.0.0/FutureChat-Windows.zip">⬇ نسخة ويندوز</a>
   </div>
-  <div class="ver">Future Chat v1.4.0</div>
+  <div class="ver">Future Chat v1.4.1</div>
 </section>
 
 <!-- ===================== CHAT LIST ===================== -->
@@ -206,7 +208,7 @@
   </div>
   <div class="searchwrap"><input id="search" placeholder="بحث بالاسم"></div>
   <div id="threads"></div>
-  <div class="ver" style="text-align:center;padding:0 0 10px">Future Chat v1.4.0</div>
+  <div class="ver" style="text-align:center;padding:0 0 10px">Future Chat v1.4.1</div>
 </section>
 
 <!-- ===================== CHAT ===================== -->
@@ -284,6 +286,16 @@
   </div>
 </div>
 
+<div id="codeHelpModal">
+  <div class="card">
+    <h3>🔑 شنو هو الكود السري؟</h3>
+    <p style="line-height:1.9;font-size:15px;margin:0 0 10px">الكود السري مثل كلمة السر مال حسابك. تدخل بيه ويا إيميلك حتى تفتح محادثاتك.</p>
+    <p style="line-height:1.9;font-size:15px;margin:0 0 10px">لا تشارك الكود ويا أي أحد، لأن اللي يعرف إيميلك وكودك يگدر يدخل حسابك.</p>
+    <p style="line-height:1.9;font-size:15px;margin:0 0 14px">اختار كود صعب ما ينخمن، ولا تستعمل نفس كود حساباتك الثانية.</p>
+    <div class="row"><button id="codeHelpClose" class="primary">فهمت ✅</button></div>
+  </div>
+</div>
+
 <div id="callOv">
   <video id="remote" autoplay playsinline></video>
   <video id="localVid" autoplay playsinline muted></video>
@@ -301,7 +313,7 @@
 (function(){
   "use strict";
   const API = "https://base44.app/api/apps/6ab9e2f7044ccb3aaa3aace6/functions/futureChat";
-  const VERSION = "1.4.0";
+  const VERSION = "1.4.1";
 
   const $ = (id) => document.getElementById(id);
   const state = { token:null, user:null, threads:[], peer:null, messages:[], since:null, timers:[] };
@@ -636,6 +648,8 @@
     const plain = await crypto.subtle.decrypt({name:"AES-GCM", iv:unb64url(parts[1])}, key, unb64url(parts[2]));
     return _dec.decode(plain);
   }
+  $("btnCodeHelp").onclick = ()=>$("codeHelpModal").classList.add("on");
+  $("codeHelpClose").onclick = ()=>$("codeHelpModal").classList.remove("on");
   $("btnLock").onclick = ()=>{
     if(!state.peer) return;
     $("lockText").value = $("compose").value.trim();
