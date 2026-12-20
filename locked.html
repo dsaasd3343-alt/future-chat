@@ -45,8 +45,27 @@
       <div class="linkbox" id="linkOut"></div>
       <button class="secondary" id="copyBtn">📋 انسخ الرابط</button>
       <button class="secondary" id="copyTextBtn">📋 انسخ نص جاهز للإرسال</button>
+      <div style="margin-top:16px;font-weight:700;">أو بدون رابط نهائياً 👇</div>
+      <div style="color:#94a3b8;font-size:14px;line-height:1.7;">انسخ هذا النص المشفر والصقه بأي برنامج. اللي يوصله يلصقه بأسفل هاي الصفحة ويدخل الرمز حتى تنفتح.</div>
+      <div class="linkbox" id="cipherOut" style="white-space:pre-wrap;"></div>
+      <button class="secondary" id="copyCipherBtn">📋 انسخ النص المشفر</button>
     </div>
     <div class="ok" id="copyOk">اننسخ ✅ الصقه وين ما تريد</div>
+
+    <div style="margin-top:26px;border-top:1px solid #334155;padding-top:18px;">
+      <div style="font-weight:700;font-size:17px;">🔓 وصلتك رسالة مقفلة كنص؟</div>
+      <div class="sub" style="text-align:right;margin:6px 0 0;">الصق النص المشفر هنا ودخّل الرمز.</div>
+      <label>النص المشفر</label>
+      <textarea id="pasteCipher" placeholder="الصق النص المشفر هنا..." style="min-height:90px;direction:ltr;text-align:left;font-size:13px;"></textarea>
+      <label>الرمز السري</label>
+      <input id="code3" type="text" autocomplete="off" placeholder="دخّل الرمز هنا">
+      <button id="unlockPasteBtn">🔓 افتح الرسالة</button>
+      <div class="error" id="pasteError">ما انفتحت ❌ تأكد من النص كامل والرمز صحيح</div>
+      <div class="result" id="pasteResult">
+        <div style="font-weight:700;margin-bottom:8px;">💌 الرسالة:</div>
+        <div class="msg" id="pasteMsgOut"></div>
+      </div>
+    </div>
   </div>
 
   <!-- وضع الفتح -->
@@ -92,6 +111,7 @@ async function unlockMessage(data, code){
 
 const hashData = location.hash.startsWith('#d=') ? decodeURIComponent(location.hash.slice(3)) : null;
 let madeLink = '';
+let madeCipherText = '';
 
 if (hashData) {
   document.getElementById('createMode').classList.add('hidden');
@@ -108,6 +128,8 @@ document.getElementById('lockBtn').onclick = async () => {
   const data = await lockMessage(text, code);
   madeLink = location.origin + location.pathname + '#d=' + encodeURIComponent(data);
   document.getElementById('linkOut').textContent = madeLink;
+  madeCipherText = '🔒 رسالة مقفلة\nلفتحها: الصق هذا النص بصفحة الرسالة المقفلة ودخّل الرمز السري\nLOCKED::' + data;
+  document.getElementById('cipherOut').textContent = madeCipherText;
   document.getElementById('createResult').style.display = 'block';
 };
 
@@ -143,6 +165,29 @@ document.getElementById('code2').addEventListener('keydown', e => {
   if (e.key === 'Enter') document.getElementById('unlockBtn').click();
 });
 document.getElementById('newBtn').onclick = () => { location.hash=''; location.reload(); };
+document.getElementById('copyCipherBtn').onclick = () => copyText(madeCipherText);
+
+function extractData(t){
+  const m = t.match(/LOCKED::([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)/) ||
+            t.match(/([A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})/);
+  return m ? m[1] : null;
+}
+document.getElementById('unlockPasteBtn').onclick = async () => {
+  const raw = document.getElementById('pasteCipher').value;
+  const code = document.getElementById('code3').value.trim();
+  const err = document.getElementById('pasteError');
+  err.style.display = 'none';
+  const data = extractData(raw);
+  if (!data || !code) { err.style.display='block'; return; }
+  try {
+    const text = await unlockMessage(data, code);
+    document.getElementById('pasteMsgOut').textContent = text;
+    document.getElementById('pasteResult').style.display = 'block';
+  } catch(e) {
+    err.style.display = 'block';
+    document.getElementById('pasteResult').style.display = 'none';
+  }
+};
 </script>
 </body>
 </html>
