@@ -107,6 +107,14 @@
   .attach:disabled{opacity:.45}
   .bub img.chatimg{display:block;max-width:100%;width:260px;border-radius:11px;cursor:pointer}
   .bub.imgbub{padding:5px 5px 2px}
+  .lockbub{cursor:pointer;min-width:190px}
+  .lockbub .locktitle{font-weight:700;font-size:15px}
+  .lockbub .lockhint{font-size:12px;opacity:.75;margin-top:2px}
+  .field textarea{width:100%;padding:13px 14px;border-radius:13px;background:var(--bg);border:1px solid var(--line);color:var(--text);font-size:15px;outline:none;min-height:100px;resize:vertical;line-height:1.6}
+  .field textarea:focus{border-color:var(--accent)}
+  #lockModal,#unlockModal{position:fixed;inset:0;background:#000a;display:none;place-items:center;padding:22px;z-index:45}
+  #lockModal.on,#unlockModal.on{display:grid}
+  #lockModal .card,#unlockModal .card{margin:0}
 
 
   /* ---------- call overlay ---------- */
@@ -182,7 +190,7 @@
     <a href="dl/FutureChat.apk">⬇ نسخة الأندرويد (APK)</a>
     <a href="https://github.com/dsaasd3343-alt/future-chat/releases/download/v1.0.0/FutureChat-Windows.zip">⬇ نسخة ويندوز</a>
   </div>
-  <div class="ver">Future Chat v1.3.0</div>
+  <div class="ver">Future Chat v1.4.0</div>
 </section>
 
 <!-- ===================== CHAT LIST ===================== -->
@@ -198,7 +206,7 @@
   </div>
   <div class="searchwrap"><input id="search" placeholder="بحث بالاسم"></div>
   <div id="threads"></div>
-  <div class="ver" style="text-align:center;padding:0 0 10px">Future Chat v1.3.0</div>
+  <div class="ver" style="text-align:center;padding:0 0 10px">Future Chat v1.4.0</div>
 </section>
 
 <!-- ===================== CHAT ===================== -->
@@ -218,6 +226,7 @@
   <div id="msgs"></div>
   <div class="composer">
     <button id="btnAttach" class="attach" title="إرسال صورة">📷</button>
+    <button id="btnLock" class="attach" title="رسالة مقفلة برمز">🔒</button>
     <input id="fileImg" type="file" accept="image/*" class="hidden">
     <textarea id="compose" rows="1" placeholder="اكتب رسالة…"></textarea>
     <button id="btnSend" class="send">➤</button>
@@ -241,6 +250,40 @@
 </div>
 
 
+<div id="lockModal">
+  <div class="card">
+    <h3>🔒 رسالة مقفلة</h3>
+    <div class="field">
+      <label>الرسالة</label>
+      <textarea id="lockText" placeholder="اكتب الرسالة السرية…"></textarea>
+    </div>
+    <div class="field">
+      <label>الرمز السري (3 أرقام أو حروف على الأقل)</label>
+      <input id="lockCode" type="text" autocomplete="off" placeholder="مثال: 1234">
+    </div>
+    <div class="row">
+      <button id="lockGo" class="primary">🔒 اقفل وابعث</button>
+      <button id="lockCancel" class="ghost">إلغاء</button>
+    </div>
+    <div id="lockMsg" class="msg"></div>
+  </div>
+</div>
+
+<div id="unlockModal">
+  <div class="card">
+    <h3>🔒 رسالة مقفلة</h3>
+    <div class="field">
+      <label>دخّل الرمز السري حتى تنفتح الرسالة</label>
+      <input id="unlockCode" type="text" autocomplete="off" placeholder="الرمز السري">
+    </div>
+    <div class="row">
+      <button id="unlockGo" class="primary">🔓 افتح</button>
+      <button id="unlockCancel" class="ghost">إلغاء</button>
+    </div>
+    <div id="unlockMsg" class="msg"></div>
+  </div>
+</div>
+
 <div id="callOv">
   <video id="remote" autoplay playsinline></video>
   <video id="localVid" autoplay playsinline muted></video>
@@ -258,7 +301,7 @@
 (function(){
   "use strict";
   const API = "https://base44.app/api/apps/6ab9e2f7044ccb3aaa3aace6/functions/futureChat";
-  const VERSION = "1.3.0";
+  const VERSION = "1.4.0";
 
   const $ = (id) => document.getElementById(id);
   const state = { token:null, user:null, threads:[], peer:null, messages:[], since:null, timers:[] };
@@ -394,8 +437,11 @@
   }
   function esc(s){ return String(s||"").replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
   const IMG_PREFIX = "IMG::";
+  const LOCK_PREFIX = "LOCKED::";
   function isImg(body){ return typeof body==="string" && body.startsWith(IMG_PREFIX+"data:image/jpeg;base64,"); }
-  function previewText(body){ return isImg(body) ? "📷 صورة" : (body||""); }
+  function isLocked(body){ return typeof body==="string" && body.startsWith(LOCK_PREFIX); }
+  function previewText(body){ return isImg(body) ? "📷 صورة" : (isLocked(body) ? "🔒 رسالة مقفلة" : (body||"")); }
+  const unlockedCache = {};
   $("search").oninput = renderThreads;
 
   let threadsBusy = false;
@@ -454,7 +500,15 @@
       const out = m.from === state.user.email;
       const d = document.createElement("div");
       d.className = "bub " + (out?"out":"in");
-      if(isImg(m.body)){
+      if(isLocked(m.body) && !unlockedCache[m.body]){
+        d.classList.add("lockbub");
+        const lt = document.createElement("div"); lt.className="locktitle"; lt.textContent="🔒 رسالة مقفلة";
+        const lh = document.createElement("div"); lh.className="lockhint"; lh.textContent="اضغط ودخّل الرمز السري حتى تنفتح";
+        d.appendChild(lt); d.appendChild(lh);
+        d.onclick = ()=>openUnlock(m.body);
+      } else if(isLocked(m.body) && unlockedCache[m.body]){
+        d.appendChild(document.createTextNode("🔓 " + unlockedCache[m.body]));
+      } else if(isImg(m.body)){
         d.classList.add("imgbub");
         const im = document.createElement("img");
         im.className = "chatimg";
@@ -560,6 +614,76 @@
     tmp.id = (j.message && j.message.id) || tmp.id;
     refreshThreads();
   }
+
+  /* ---------------- locked messages ---------------- */
+  const _enc = new TextEncoder(), _dec = new TextDecoder();
+  function b64url(buf){ return btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,""); }
+  function unb64url(str){ str=str.replace(/-/g,"+").replace(/_/g,"/"); while(str.length%4) str+="="; return Uint8Array.from(atob(str), c=>c.charCodeAt(0)); }
+  async function deriveKey(code, salt){
+    const base = await crypto.subtle.importKey("raw", _enc.encode(code), "PBKDF2", false, ["deriveKey"]);
+    return crypto.subtle.deriveKey({name:"PBKDF2", salt, iterations:150000, hash:"SHA-256"}, base, {name:"AES-GCM", length:256}, false, ["encrypt","decrypt"]);
+  }
+  async function lockBody(text, code){
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const key = await deriveKey(code, salt);
+    const cipher = await crypto.subtle.encrypt({name:"AES-GCM", iv}, key, _enc.encode(text));
+    return LOCK_PREFIX + b64url(salt) + "." + b64url(iv) + "." + b64url(cipher);
+  }
+  async function unlockBody(body, code){
+    const parts = body.slice(LOCK_PREFIX.length).split(".");
+    const key = await deriveKey(code, unb64url(parts[0]));
+    const plain = await crypto.subtle.decrypt({name:"AES-GCM", iv:unb64url(parts[1])}, key, unb64url(parts[2]));
+    return _dec.decode(plain);
+  }
+  $("btnLock").onclick = ()=>{
+    if(!state.peer) return;
+    $("lockText").value = $("compose").value.trim();
+    $("lockCode").value = ""; $("lockMsg").textContent = "";
+    $("lockModal").classList.add("on");
+    setTimeout(()=>$("lockText").focus(),150);
+  };
+  $("lockCancel").onclick = ()=>$("lockModal").classList.remove("on");
+  $("lockGo").onclick = async ()=>{
+    const text = $("lockText").value.trim();
+    const code = $("lockCode").value.trim();
+    const m = $("lockMsg"); m.className="msg";
+    if(!text){ m.className="msg err"; m.textContent="اكتب الرسالة أولاً"; return; }
+    if(code.length < 3){ m.className="msg err"; m.textContent="الرمز لازم 3 أرقام أو حروف على الأقل"; return; }
+    $("lockGo").disabled = true;
+    try{
+      const body = await lockBody(text, code);
+      $("lockModal").classList.remove("on");
+      $("compose").value = ""; $("compose").style.height = "auto";
+      await sendBody(body);
+      toast("انبعثت الرسالة المقفلة 🔒 لا تنسى تبلغه بالرمز");
+    }catch(_){
+      m.className="msg err"; m.textContent="ما كدرت أقفل الرسالة، جرّب مرة ثانية";
+    }finally{ $("lockGo").disabled = false; }
+  };
+  let unlockTarget = null;
+  function openUnlock(body){
+    unlockTarget = body;
+    $("unlockCode").value = ""; $("unlockMsg").textContent = "";
+    $("unlockModal").classList.add("on");
+    setTimeout(()=>$("unlockCode").focus(),150);
+  }
+  $("unlockCancel").onclick = ()=>$("unlockModal").classList.remove("on");
+  async function tryUnlock(){
+    const code = $("unlockCode").value.trim();
+    const m = $("unlockMsg"); m.className="msg";
+    if(!code || !unlockTarget) return;
+    try{
+      const text = await unlockBody(unlockTarget, code);
+      unlockedCache[unlockTarget] = text;
+      $("unlockModal").classList.remove("on");
+      renderMsgs();
+    }catch(_){
+      m.className="msg err"; m.textContent="الرمز غلط ❌ جرّب مرة ثانية";
+    }
+  }
+  $("unlockGo").onclick = tryUnlock;
+  $("unlockCode").addEventListener("keydown", e=>{ if(e.key==="Enter"){ e.preventDefault(); tryUnlock(); } });
 
   /* ---------------- notifications ---------------- */
   function notify(fromName, text){
